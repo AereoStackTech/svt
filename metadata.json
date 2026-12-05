@@ -1,0 +1,6 @@
+{
+  "name": "منصة علوم الحياة والأرض — SVT Maroc BIOF",
+  "description": "منصة تعليمية تفاعلية ثنائية اللغة لمادة علوم الحياة والأرض (SVT & PC) للتعليم الثانوي التأهيلي بالمغرب: الجذع المشترك، الأولى باكالوريا، والثانية باكالوريا.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
