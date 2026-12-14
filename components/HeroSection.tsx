@@ -2,151 +2,174 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { ArrowDownLeft, BookOpenCheck, Flame, Award, CheckCircle2, Sparkles } from 'lucide-react';
-import heroMoroccanGeology from '@/src/assets/images/hero_moroccan_geology_1796335868556.jpg';
+import {
+  Award,
+  BookOpen,
+  Flame,
+  LogIn,
+  Swords,
+  Trophy,
+} from 'lucide-react';
+import heroArtwork from '@/src/assets/images/hero_moroccan_geology_1796335868556.jpg';
+import { getExpLevel, getNextRankInfo } from '@/lib/ranks';
+import type { StudentProfile } from '@/lib/studentProfile';
 
 interface HeroSectionProps {
+  profile: StudentProfile;
   totalLessons: number;
-  completedLessonsCount: number;
-  totalExercises: number;
-  completedExercisesCount: number;
-  streakDays: number;
-  earnedBadgesCount: number;
-  totalBadgesCount: number;
-  onStartLearning: () => void;
-  onOpenAiTutor: () => void;
+  onJumpToLessons: () => void;
+  onOpenArena: () => void;
+  onOpenLeaderboard: () => void;
 }
 
 export default function HeroSection({
+  profile,
   totalLessons,
-  completedLessonsCount,
-  totalExercises,
-  completedExercisesCount,
-  streakDays,
-  earnedBadgesCount,
-  totalBadgesCount,
-  onStartLearning,
-  onOpenAiTutor,
+  onJumpToLessons,
+  onOpenArena,
+  onOpenLeaderboard,
 }: HeroSectionProps) {
-  const completionPct =
-    totalLessons > 0 ? Math.round((completedLessonsCount / totalLessons) * 100) : 0;
+  const rankInfo = getNextRankInfo(profile.rankPoints);
+  const expInfo = getExpLevel(profile.exp);
+  const completedCount = profile.completedLessonIds.length;
 
   return (
-    <section id="top" className="border-b border-slate-200/80 bg-white">
-      {/* Main Hero Canvas */}
-      <div className="relative overflow-hidden bg-slate-950">
-        <div className="absolute inset-0">
-          <Image
-            src={heroMoroccanGeology}
-            alt="طبقات صخرية رسوبية في جبال الأطلس الكبير بالمغرب"
-            fill
-            priority
-            referrerPolicy="no-referrer"
-            className="object-cover object-center opacity-70"
-            sizes="100vw"
-          />
-          <div className="absolute inset-0 bg-gradient-to-l from-slate-950/95 via-slate-950/80 to-slate-900/50" />
-        </div>
-
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
-          <div className="max-w-3xl">
-            <p className="text-xs sm:text-sm font-medium text-amber-300/95 tracking-wide mb-4">
-              التعليم الثانوي التأهيلي بالمغرب · الجذع المشترك · الأولى باكالوريا · الثانية باكالوريا (SVT &amp; PC — BIOF)
-            </p>
-
-            <h1 className="font-display font-extrabold text-3xl sm:text-4xl lg:text-5xl text-white leading-[1.2] [text-wrap:balance] mb-5">
-              أتقن علوم الحياة والأرض بفهمٍ عميق ومصطلحات فرنسية دقيقة
-            </h1>
-
-            <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl mb-8">
-              دروس مشروحة بلغة عربية واضحة مقترنة بمصطلحات <span className="font-mono text-emerald-300">BIOF</span> الرسمية، فيديوهات تعليمية مدمجة، تمارين تطبيقية ووطنية مع التصحيح المنهجي، ومساعد ذكي يرافقك خطوة بخطوة نحو التفوق.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={onStartLearning}
-                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm sm:text-base transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-              >
-                <span>تصفح الدروس والوحدات</span>
-                <ArrowDownLeft className="w-4 h-4 shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenAiTutor}
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white font-medium text-sm sm:text-base transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
-                <span>اسأل المساعد الذكي</span>
-              </button>
-            </div>
-          </div>
-        </div>
+    <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-slate-900 text-white shadow-md">
+      {/* Background generated editorial science artwork */}
+      <div className="absolute inset-0">
+        <Image
+          src={heroArtwork}
+          alt="منصة العلوم المغربية SVT والفيزياء والكيمياء"
+          fill
+          priority
+          referrerPolicy="no-referrer"
+          className="object-cover opacity-35"
+        />
+        <div className="absolute inset-0 bg-gradient-to-l from-slate-950/95 via-slate-900/85 to-emerald-950/80" />
       </div>
 
-      {/* Full-Width 4-Column Student Progress Strip */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200/90 py-5">
-          <div className="px-4 py-2 first:pr-0">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-slate-500">نسبة الإنجاز الإجمالية</span>
-              <span className="font-mono tabular-nums text-sm font-semibold text-emerald-700">
-                {completionPct}%
-              </span>
+      <div className="relative grid grid-cols-1 gap-6 p-5 sm:p-8 lg:grid-cols-12 lg:items-center lg:p-10">
+        {/* Main Editorial Headline & CTAs */}
+        <div className="space-y-4 lg:col-span-7">
+          <p className="text-xs font-extrabold tracking-wide text-emerald-300">
+            منصة العلوم التفاعلية للمنهاج المغربي — الجذع المشترك · الأولى باك · الثانية باك (BIOF)
+          </p>
+
+          <h1 className="font-display text-2xl leading-tight font-black text-white sm:text-4xl lg:text-[42px]">
+            أتقِن <span className="text-emerald-400">SVT</span> و
+            <span className="text-amber-400">الفيزياء والكيمياء</span> بالمجسمات ثلاثية الأبعاد وتحديات 2D
+          </h1>
+
+          <p className="max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+            شرح مبسط بالعربية مع المصطلحات الفرنسية BIOF، مجسمات 3D تفاعلية، فيديوهات مغربية مكتشفة تلقائياً، اختبار تأكيد ختم الدرس (10 أسئلة)، وساحة تحدي أونلاين لرفع رتبتك العلمية.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onJumpToLessons}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-black text-slate-950 shadow-sm transition hover:bg-emerald-400"
+            >
+              <BookOpen className="h-4 w-4" />
+              <span>ابدأ مراجعة الدروس</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenArena}
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-300"
+            >
+              <Swords className="h-4 w-4" />
+              <span>ادخل ساحة التحدي 2D</span>
+            </button>
+
+            {profile.authMode === 'guest' && (
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-white/20 sm:text-sm"
+              >
+                <LogIn className="h-4 w-4 text-emerald-300" />
+                <span>احفظ تقدمك عبر Google</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Gamified Student Rank & EXP Status Card */}
+        <div className="rounded-2xl border border-white/15 bg-slate-950/75 p-5 backdrop-blur-sm lg:col-span-5">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+            <div>
+              <p className="text-[11px] font-bold text-slate-400">مرحباً يا بطل العلوم</p>
+              <p className="text-base font-black text-white">{profile.displayName}</p>
             </div>
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-600 rounded-full transition-all duration-300"
-                style={{ width: `${completionPct}%` }}
-              />
-            </div>
-            <p className="text-xs text-slate-500 mt-1.5">
-              تقدمك الشخصي عبر جميع المستويات
-            </p>
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/15 px-3 py-1.5 text-xs font-extrabold text-amber-300 transition hover:bg-amber-400/25"
+            >
+              <Award className="h-4 w-4" />
+              <span>{rankInfo.currentRank.nameAr}</span>
+            </button>
           </div>
 
-          <div className="px-4 py-2">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-1">
-              <BookOpenCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span>الدروس المنجزة</span>
+          <div className="mt-4 space-y-3">
+            {/* Rank Points Progress */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-slate-300">تقدم الرتبة العلمية</span>
+                <span className="tabular-nums text-emerald-300">
+                  {profile.rankPoints} نقطة{' '}
+                  {rankInfo.nextRank ? `/ ${rankInfo.nextRank.minPoints}` : '(أعلى رتبة)'}
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-emerald-400 transition-all duration-500"
+                  style={{ width: `${Math.max(6, rankInfo.progressPct)}%` }}
+                />
+              </div>
+              {rankInfo.nextRank && (
+                <p className="text-[11px] text-slate-400">
+                  باقي <span className="font-extrabold tabular-nums text-white">{rankInfo.pointsNeeded}</span> نقطة لرتبة{' '}
+                  <span className="font-bold text-amber-300">{rankInfo.nextRank.nameAr}</span>
+                </p>
+              )}
             </div>
-            <p className="font-mono tabular-nums text-2xl font-bold text-slate-900">
-              {completedLessonsCount}
-              <span className="text-sm font-normal text-slate-400"> / {totalLessons}</span>
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">درس مكتمل</p>
-          </div>
 
-          <div className="px-4 py-2">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-1">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span>التمارين المستوعبة</span>
+            {/* Compact KPI Strip */}
+            <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+              <div className="rounded-xl bg-white/5 p-2.5">
+                <p className="text-[11px] font-bold text-slate-400">المستوى</p>
+                <p className="mt-0.5 text-sm font-black tabular-nums text-amber-300">
+                  Lv.{expInfo.level}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/5 p-2.5">
+                <p className="text-[11px] font-bold text-slate-400">دروس مختومة</p>
+                <p className="mt-0.5 text-sm font-black tabular-nums text-emerald-300">
+                  {completedCount}/{totalLessons}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/5 p-2.5">
+                <p className="flex items-center justify-center gap-1 text-[11px] font-bold text-slate-400">
+                  <Flame className="h-3 w-3 text-amber-400" />
+                  <span>السلسلة</span>
+                </p>
+                <p className="mt-0.5 text-sm font-black tabular-nums text-white">
+                  {profile.streakDays} يوم
+                </p>
+              </div>
             </div>
-            <p className="font-mono tabular-nums text-2xl font-bold text-slate-900">
-              {completedExercisesCount}
-              <span className="text-sm font-normal text-slate-400"> / {totalExercises}</span>
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">تمرين تطبيقي أو وطني</p>
-          </div>
 
-          <div className="px-4 py-2 last:pl-0">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-1">
-              <Flame className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>المثابرة والأوسمة</span>
-            </div>
-            <div className="flex items-baseline gap-4">
-              <p className="font-mono tabular-nums text-2xl font-bold text-slate-900">
-                {streakDays}
-                <span className="text-xs font-sans font-normal text-slate-500 mr-1">أيام</span>
-              </p>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <p className="inline-flex items-center gap-1 font-mono tabular-nums text-sm font-semibold text-amber-700">
-                <Award className="w-4 h-4 shrink-0" />
-                <span>{earnedBadgesCount}/{totalBadgesCount} أوسمة</span>
-              </p>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">واصل المراجعة اليومية</p>
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-extrabold text-slate-200 transition hover:bg-white/10"
+            >
+              <Trophy className="h-3.5 w-3.5 text-amber-400" />
+              <span>استكشف الرتب الست وقائمة المتفوقين</span>
+            </button>
           </div>
         </div>
       </div>

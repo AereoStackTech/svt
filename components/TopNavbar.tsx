@@ -1,151 +1,165 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Microscope, Sparkles, Menu, X, Lock, ShieldCheck } from 'lucide-react';
+import React from 'react';
+import {
+  Atom,
+  BookOpen,
+  Bot,
+  Sparkles,
+  Swords,
+  Trophy,
+} from 'lucide-react';
+import { getRankForPoints } from '@/lib/ranks';
+
+export type ActiveTab = 'lessons' | 'arena' | 'leaderboard';
 
 interface TopNavbarProps {
-  isTeacherMode: boolean;
+  activeTab: ActiveTab;
+  onSelectTab: (tab: ActiveTab) => void;
   onOpenAiTutor: () => void;
-  onOpenTeacherAccess: () => void;
+  rankPoints: number;
+  exp: number;
 }
 
 export default function TopNavbar({
-  isTeacherMode,
+  activeTab,
+  onSelectTab,
   onOpenAiTutor,
-  onOpenTeacherAccess,
+  rankPoints,
+  exp,
 }: TopNavbarProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const rank = getRankForPoints(rankPoints);
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-line Brand Wordmark */}
-        <a
-          href="#top"
-          className="flex items-center gap-2.5 text-slate-900 hover:text-emerald-800 transition-colors whitespace-nowrap shrink-0"
-        >
-          <span className="w-8 h-8 rounded-lg bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0">
-            <Microscope className="w-4 h-4" />
-          </span>
-          <span className="font-display font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0">
-            منصة علوم الحياة والأرض
-          </span>
-        </a>
-
-        {/* Zone 2: 4 Clean Single-Line Nav Links */}
-        <nav
-          aria-label="التنقل الرئيسي"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
-        >
-          <a
-            href="#curriculum"
-            className="hover:text-emerald-800 transition-colors py-1 whitespace-nowrap shrink-0"
-          >
-            المنهاج والدروس
-          </a>
-          <a
-            href="#teacher-notes"
-            className="hover:text-emerald-800 transition-colors py-1 whitespace-nowrap shrink-0"
-          >
-            توجيهات الأستاذة
-          </a>
-          <a
-            href="#progress-badges"
-            className="hover:text-emerald-800 transition-colors py-1 whitespace-nowrap shrink-0"
-          >
-            تقدمي والأوسمة
-          </a>
+    <>
+      <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          {/* Zone 1: Brand */}
           <button
             type="button"
-            onClick={onOpenTeacherAccess}
-            className={`inline-flex items-center gap-1.5 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              isTeacherMode
-                ? 'text-amber-700 font-semibold hover:text-amber-800'
-                : 'text-slate-500 hover:text-slate-900'
-            }`}
+            onClick={() => onSelectTab('lessons')}
+            className="flex shrink-0 items-center gap-2.5 text-right"
           >
-            {isTeacherMode ? (
-              <>
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>لوحة الأستاذة</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-3.5 h-3.5" />
-                <span>دخول الأستاذة</span>
-              </>
-            )}
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
+              <Atom className="h-5 w-5" />
+            </div>
+            <div className="leading-tight">
+              <span className="block whitespace-nowrap text-base font-black text-slate-900">
+                علوم المغرب BIOF
+              </span>
+              <span className="block whitespace-nowrap text-[11px] font-bold text-emerald-700">
+                SVT &amp; Physique-Chimie
+              </span>
+            </div>
           </button>
-        </nav>
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 2: Desktop Single-Line Navigation Links */}
+          <nav className="hidden items-center gap-1 md:flex" aria-label="التنقل الرئيسي">
+            <button
+              type="button"
+              onClick={() => onSelectTab('lessons')}
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-extrabold transition ${
+                activeTab === 'lessons'
+                  ? 'bg-emerald-50 text-emerald-800'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <BookOpen className="h-4 w-4" />
+              <span>الدروس والتمارين</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTab('arena')}
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-extrabold transition ${
+                activeTab === 'arena'
+                  ? 'bg-amber-50 text-amber-800'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Swords className="h-4 w-4" />
+              <span>ساحة التحدي 2D</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTab('leaderboard')}
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-extrabold transition ${
+                activeTab === 'leaderboard'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Trophy className="h-4 w-4" />
+              <span>الرتب والمتفوقون</span>
+            </button>
+
+            <span className="mr-2 hidden items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 lg:inline-flex">
+              <span className="text-emerald-700">{rank.nameAr}</span>
+              <span className="text-slate-300">|</span>
+              <span className="tabular-nums text-amber-700">{exp} EXP</span>
+            </span>
+          </nav>
+
+          {/* Zone 3: Single Primary CTA */}
           <button
             type="button"
             onClick={onOpenAiTutor}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 sm:px-4 sm:text-sm"
           >
-            <Sparkles className="w-4 h-4 shrink-0" />
+            <Sparkles className="h-4 w-4 text-amber-400" />
             <span>المساعد الذكي</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-label="فتح القائمة"
-            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
         </div>
-      </div>
+      </header>
 
-      {/* Mobile Navigation Panel */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
-          <a
-            href="#curriculum"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            المنهاج والدروس
-          </a>
-          <a
-            href="#teacher-notes"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            توجيهات الأستاذة
-          </a>
-          <a
-            href="#progress-badges"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            تقدمي والأوسمة
-          </a>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenTeacherAccess();
-            }}
-            className="w-full text-right flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
-          >
-            {isTeacherMode ? (
-              <>
-                <ShieldCheck className="w-4 h-4 text-amber-700" />
-                <span className="text-amber-800 font-semibold">لوحة تحكم الأستاذة</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-4 h-4 text-slate-400" />
-                <span>دخول الأستاذة</span>
-              </>
-            )}
-          </button>
-        </div>
-      )}
-    </header>
+      {/* Mobile-First Thumb Bottom Navigation Bar */}
+      <nav
+        aria-label="تنقل الجوال"
+        className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md md:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => onSelectTab('lessons')}
+          className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold transition ${
+            activeTab === 'lessons' ? 'text-emerald-700' : 'text-slate-500'
+          }`}
+        >
+          <BookOpen className="h-5 w-5" />
+          <span>الدروس</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('arena')}
+          className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold transition ${
+            activeTab === 'arena' ? 'text-amber-600' : 'text-slate-500'
+          }`}
+        >
+          <Swords className="h-5 w-5" />
+          <span>ساحة 2D</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('leaderboard')}
+          className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold transition ${
+            activeTab === 'leaderboard' ? 'text-slate-900' : 'text-slate-500'
+          }`}
+        >
+          <Trophy className="h-5 w-5" />
+          <span>المتفوقون</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenAiTutor}
+          className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold text-slate-600"
+        >
+          <Bot className="h-5 w-5 text-emerald-600" />
+          <span>الأستاذ AI</span>
+        </button>
+      </nav>
+    </>
   );
 }

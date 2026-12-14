@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import Markdown from 'react-markdown';
 import {
-  X,
-  Sparkles,
-  Send,
-  RotateCcw,
+  Bot,
+  ChevronDown,
+  ChevronUp,
+  FilePlus2,
+  Lightbulb,
   Loader2,
-  AlertCircle,
-  BookOpen,
-  RefreshCw,
+  Send,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import type { Lesson } from '@/src/data/svtCurriculum';
 
@@ -19,403 +20,516 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  notice?: string;
+  isHint?: boolean;
+}
+
+interface GeneratedExercise {
+  titleAr: string;
+  difficulty: 'أساسي' | 'متوسط' | 'وطني / جهوي';
+  questionAr: string;
+  frenchKeywords: string[];
+  hintAr: string;
+  solutionSteps: string[];
+  finalAnswerAr: string;
 }
 
 interface AiTutorDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   activeLesson: Lesson | null;
-  levelLabelAr: string;
-  trackLabel: string;
-  pendingPrompt: string | null;
-  onClearPendingPrompt: () => void;
+  levelTitleAr: string;
+  initialPrompt?: string | null;
+  initialTab?: 'chat' | 'generator';
+  onClearInitialPrompt?: () => void;
 }
-
-const QUICK_PROMPTS = [
-  'اشرح لي هاد الدرس ببساطة',
-  'لخص لي أهم الأفكار',
-  'شرح المصطلحات الفرنسية',
-  'عطيني تمرين تطبيقي مع التصحيح',
-];
 
 export default function AiTutorDrawer({
   isOpen,
   onClose,
   activeLesson,
-  levelLabelAr,
-  trackLabel,
-  pendingPrompt,
-  onClearPendingPrompt,
+  levelTitleAr,
+  initialPrompt,
+  initialTab = 'chat',
+  onClearInitialPrompt,
 }: AiTutorDrawerProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [activeTab, setActiveTab] = useState<'chat' | 'generator'>(initialTab);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      role: 'assistant',
+      content:
+        'مرحباً بك! أنا **الأستاذ الذكي** لمادتي **SVT والفيزياء والكيمياء (BIOF)**.\n\nتقدر تسولني بالعربية أو بالدارجة المغربية، تطلب **تلميح بدون حرق الجواب**، أو تمشي لتبويب **مولّد التمارين** باش نصايب ليك تمرين جديد مع الحل!',
+    },
+  ]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errorState, setErrorState] = useState<{
-    message: string;
-    lastPrompt: string;
-  } | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const loadingRef = useRef(false);
+  const [hintMode, setHintMode] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+
+  // Exercise generator state
+  const [difficulty, setDifficulty] = useState<'أساسي' | 'متوسط' | 'وطني / جهوي'>('متوسط');
+  const [customTopic, setCustomTopic] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatedExercises, setGeneratedExercises] = useState<GeneratedExercise[]>([]);
+  const [revealedHints, setRevealedHints] = useState<Record<number, boolean>>({});
+  const [revealedSolutions, setRevealedSolutions] = useState<Record<number, boolean>>({});
+
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  const buildLessonContext = useCallback(() => {
+    if (!activeLesson) return undefined;
+    return {
+      levelAr: levelTitleAr,
+      subject: activeLesson.subject,
+      unitTitleAr: activeLesson.unitTitleAr,
+      unitTitleFr: activeLesson.unitTitleFr,
+      titleAr: activeLesson.titleAr,
+      titleFr: activeLesson.titleFr,
+      summaryAr: activeLesson.summaryAr,
+      keyPoints: activeLesson.sections.flatMap((s) => s.keyPoints).slice(0, 8),
+      glossary: activeLesson.glossary,
+      sampleExercise: activeLesson.exercises[0]
+        ? {
+            questionAr: activeLesson.exercises[0].questionAr,
+            solutionSteps: activeLesson.exercises[0].solutionSteps,
+            finalAnswerAr: activeLesson.exercises[0].finalAnswerAr,
+          }
+        : undefined,
+    };
+  }, [activeLesson, levelTitleAr]);
 
   const sendMessage = useCallback(
-    async (rawText: string, options?: { useOfflineGuide?: boolean; skipAppendUser?: boolean }) => {
-      const trimmed = rawText.trim();
-      if (!trimmed || loadingRef.current) return;
+    async (textToSend: string, forceHintMode?: boolean) => {
+      const cleaned = textToSend.trim();
+      if (!cleaned || isSending) return;
 
-      loadingRef.current = true;
-      setLoading(true);
-      setErrorState(null);
-
-      const historySnapshot = messages.slice(-6).map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
-      if (!options?.skipAppendUser) {
-        const userMsg: ChatMessage = {
-          id: `u-${Date.now()}`,
-          role: 'user',
-          content: trimmed,
-        };
-        setMessages((prev) => [...prev, userMsg]);
-        setInput('');
-      }
+      const useHint = typeof forceHintMode === 'boolean' ? forceHintMode : hintMode;
+      const userMsg: ChatMessage = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        content: cleaned,
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      setInput('');
+      setIsSending(true);
 
       try {
-        const lessonContext = activeLesson
-          ? {
-              levelAr: levelLabelAr,
-              trackLabel,
-              unitTitleAr: activeLesson.unitTitleAr,
-              unitTitleFr: activeLesson.unitTitleFr,
-              titleAr: activeLesson.titleAr,
-              titleFr: activeLesson.titleFr,
-              summaryAr: activeLesson.summaryAr,
-              keyPoints: activeLesson.sections.flatMap((s) => s.keyPoints).slice(0, 8),
-              glossary: activeLesson.glossary.slice(0, 8),
-              sampleExercise: activeLesson.exercises[0]
-                ? {
-                    questionAr: activeLesson.exercises[0].questionAr,
-                    solutionSteps: activeLesson.exercises[0].solutionSteps,
-                    finalAnswerAr: activeLesson.exercises[0].finalAnswerAr,
-                  }
-                : undefined,
-            }
-          : undefined;
-
         const res = await fetch('/api/tutor', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            message: trimmed,
-            lessonContext,
-            history: historySnapshot,
-            useOfflineGuide: Boolean(options?.useOfflineGuide),
+            mode: useHint ? 'hint' : 'chat',
+            message: cleaned,
+            lessonContext: buildLessonContext(),
+            history: messages.slice(-6).map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
           }),
         });
-
         const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || 'حدث خطأ أثناء الحصول على الإجابة.');
-        }
-
-        const assistantMsg: ChatMessage = {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          content: data.text,
-          notice: typeof data.notice === 'string' ? data.notice : undefined,
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
-      } catch (err: unknown) {
-        setErrorState({
-          message:
-            err instanceof Error
-              ? err.message
-              : 'تعذر الاتصال بالمساعد الذكي حالياً. يرجى المحاولة مرة أخرى.',
-          lastPrompt: trimmed,
-        });
+        const replyText =
+          typeof data?.text === 'string' && data.text.trim()
+            ? data.text
+            : data?.error || 'تعذر الحصول على رد حالياً. حاول مجدداً.';
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content: replyText,
+            isHint: useHint,
+          },
+        ]);
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: 'assistant',
+            content: 'حدث خطأ مؤقت في الاتصال. يرجى المحاولة بعد قليل.',
+          },
+        ]);
       } finally {
-        loadingRef.current = false;
-        setLoading(false);
+        setIsSending(false);
       }
     },
-    [activeLesson, levelLabelAr, trackLabel, messages]
+    [buildLessonContext, hintMode, isSending, messages]
   );
 
-  const sendMessageRef = useRef(sendMessage);
-  useEffect(() => {
-    sendMessageRef.current = sendMessage;
-  }, [sendMessage]);
+  const handleGenerateExercise = useCallback(async () => {
+    if (isGenerating) return;
+    setIsGenerating(true);
+    try {
+      const res = await fetch('/api/tutor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'generate-exercise',
+          difficulty,
+          message: customTopic.trim(),
+          lessonContext: buildLessonContext(),
+        }),
+      });
+      const data = await res.json();
+      if (data?.exercise) {
+        setGeneratedExercises((prev) => [data.exercise as GeneratedExercise, ...prev]);
+        setCustomTopic('');
+      }
+    } finally {
+      setIsGenerating(false);
+    }
+  }, [buildLessonContext, customTopic, difficulty, isGenerating]);
 
-  // Trigger pending contextual prompt reliably when opened from a lesson, glossary term, or exercise
   useEffect(() => {
-    if (!isOpen || !pendingPrompt) return;
-    const promptToSend = pendingPrompt;
-    const timer = window.setTimeout(() => {
-      onClearPendingPrompt();
-      void sendMessageRef.current(promptToSend);
-    }, 50);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, pendingPrompt, onClearPendingPrompt]);
+    if (!isOpen) return;
+    const t = window.setTimeout(() => {
+      setActiveTab(initialTab);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading, errorState]);
+    if (!isOpen || !initialPrompt) return;
+    const t = window.setTimeout(() => {
+      setActiveTab('chat');
+      void sendMessage(initialPrompt, false);
+      onClearInitialPrompt?.();
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [isOpen, initialPrompt, onClearInitialPrompt, sendMessage]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isSending]);
+
+  const quickChips = activeLesson
+    ? [
+        'شرح ليا هاد الدرس بالدارجة وببساطة',
+        'شنو أهم مصطلحات BIOF اللي خاصني نحفظ؟',
+        'عطيني تلميح بلا ما تحرق الجواب',
+      ]
+    : [
+        'كيفاش نراجع مزيان للامتحان الجهوي والوطني؟',
+        'عطيني الفرق بين الانقسام غير المباشر والاختزالي',
+      ];
 
   return (
     <AnimatePresence>
       {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label="المساعد الذكي للتلميذ"
-        >
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
-          />
-
-          {/* Drawer Panel (anchored on left edge in RTL layout) */}
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
           <motion.aside
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-lg bg-white h-full shadow-2xl border-r border-slate-200 flex flex-col"
+            transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+            className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
           >
             {/* Header */}
-            <div className="px-5 py-4 border-b border-slate-200 bg-slate-900 text-white flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-lg bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-display font-bold text-base truncate">
-                    المساعد الذكي لعلوم الحياة والأرض
-                  </h2>
-                  <p className="text-xs text-slate-300 truncate">
-                    {levelLabelAr} · {trackLabel}
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-3.5 text-white">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
+                  <Bot className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-extrabold">المساعد الذكي ومولّد التمارين</h2>
+                  <p className="max-w-[240px] truncate text-[11px] text-slate-300">
+                    {activeLesson ? activeLesson.titleAr : 'منهاج SVT و PC بالمغرب (BIOF)'}
                   </p>
                 </div>
               </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {messages.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMessages([]);
-                      setErrorState(null);
-                    }}
-                    title="بدء محادثة جديدة"
-                    className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="إغلاق المساعد الذكي"
-                  className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                aria-label="إغلاق المساعد"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            {/* Active Lesson Context Strip */}
-            {activeLesson && (
-              <div className="px-5 py-3 bg-emerald-50/70 border-b border-emerald-100 flex items-center gap-2.5 text-xs text-emerald-950">
-                <BookOpen className="w-4 h-4 text-emerald-700 shrink-0" />
-                <div className="min-w-0 truncate">
-                  <span className="font-semibold">سياق الدرس الحالي: </span>
-                  <span>{activeLesson.titleAr}</span>
+            {/* Dual Mode Tabs */}
+            <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50 p-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveTab('chat')}
+                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-extrabold transition ${
+                  activeTab === 'chat'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>الأستاذ الذكي (دارجة / عربية)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('generator')}
+                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-extrabold transition ${
+                  activeTab === 'generator'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                <span>مولّد التمارين المخصصة</span>
+              </button>
+            </div>
+
+            {activeTab === 'chat' ? (
+              <>
+                {/* Messages */}
+                <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/60 p-4">
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}
+                    >
+                      <div
+                        className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-xs ${
+                          msg.role === 'user'
+                            ? 'bg-slate-900 text-white'
+                            : msg.isHint
+                              ? 'border border-amber-200 bg-amber-50 text-slate-900'
+                              : 'border border-slate-200 bg-white text-slate-800'
+                        }`}
+                      >
+                        {msg.isHint && (
+                          <div className="mb-1.5 flex items-center gap-1 text-[11px] font-extrabold text-amber-700">
+                            <Lightbulb className="h-3.5 w-3.5" />
+                            <span>وضع التلميح بدون حرق الجواب</span>
+                          </div>
+                        )}
+                        <div className="prose prose-sm max-w-none prose-headings:my-1.5 prose-headings:text-slate-900 prose-p:my-1 prose-ul:my-1 prose-li:my-0.5">
+                          <Markdown>{msg.content}</Markdown>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {isSending && (
+                    <div className="flex justify-end">
+                      <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600">
+                        <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                        <span>الأستاذ الذكي يحضّر الشرح...</span>
+                      </div>
+                    </div>
+                  )}
+                  <div ref={endRef} />
                 </div>
+
+                {/* Quick Chips + Hint Toggle + Input */}
+                <div className="border-t border-slate-200 bg-white p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {quickChips.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() =>
+                          void sendMessage(chip, chip.includes('تلميح'))
+                        }
+                        disabled={isSending}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setHintMode((h) => !h)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                        hintMode
+                          ? 'border-amber-400 bg-amber-50 text-amber-800'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Lightbulb className="h-3.5 w-3.5" />
+                      <span>
+                        {hintMode
+                          ? 'وضع التلميح مفعل (بدون حرق الجواب)'
+                          : 'تفعيل وضع التلميح بدون حرق الجواب'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void sendMessage(input);
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={
+                        hintMode
+                          ? 'اكتب سؤالك لتحصل على تلميح ذكي فقط...'
+                          : 'اسأل بالعربية أو بالدارجة عن أي مفهوم SVT / PC...'
+                      }
+                      className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSending || !input.trim()}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                      aria-label="إرسال"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </form>
+                </div>
+              </>
+            ) : (
+              /* Exercise Generator Tab */
+              <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/70 p-4">
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                  <p className="text-xs font-bold text-slate-700">
+                    ولّد تمريناً تطبيقياً جديداً ومخصصاً لدرس:{' '}
+                    <span className="text-emerald-700">
+                      {activeLesson ? activeLesson.titleAr : 'العلوم المغربية BIOF'}
+                    </span>
+                  </p>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['أساسي', 'متوسط', 'وطني / جهوي'] as const).map((diff) => (
+                      <button
+                        key={diff}
+                        type="button"
+                        onClick={() => setDifficulty(diff)}
+                        className={`rounded-xl border py-2 text-xs font-extrabold transition ${
+                          difficulty === diff
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {diff}
+                      </button>
+                    ))}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={customTopic}
+                    onChange={(e) => setCustomTopic(e.target.value)}
+                    placeholder="تركيز إضافي اختياري (مثال: حساب الطاقة، منحنى، معادلة...)"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateExercise()}
+                    disabled={isGenerating}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-extrabold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>جاري توليد تمرين جديد...</span>
+                      </>
+                    ) : (
+                      <>
+                        <FilePlus2 className="h-4 w-4" />
+                        <span>توليد تمرين تدريبي جديد</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {generatedExercises.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                    اضغط على الزر أعلاه للحصول على تمرين أصلي جديد مع تلميح مخفي وحل مفصل خطوة بخطوة.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {generatedExercises.map((ex, idx) => (
+                      <div
+                        key={idx}
+                        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-sm font-extrabold text-slate-900">{ex.titleAr}</h4>
+                          <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                            {ex.difficulty}
+                          </span>
+                        </div>
+
+                        <p className="whitespace-pre-line text-sm leading-relaxed text-slate-800">
+                          {ex.questionAr}
+                        </p>
+
+                        {ex.frenchKeywords.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5" dir="ltr">
+                            {ex.frenchKeywords.map((kw) => (
+                              <span
+                                key={kw}
+                                className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700"
+                              >
+                                {kw}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedHints((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"
+                          >
+                            <Lightbulb className="h-3.5 w-3.5" />
+                            <span>{revealedHints[idx] ? 'إخفاء التلميح' : 'تلميح بدون حرق الحل'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedSolutions((prev) => ({
+                                ...prev,
+                                [idx]: !prev[idx],
+                              }))
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white"
+                          >
+                            {revealedSolutions[idx] ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                            <span>
+                              {revealedSolutions[idx] ? 'إخفاء الحل' : 'عرض التصحيح المفصل'}
+                            </span>
+                          </button>
+                        </div>
+
+                        {revealedHints[idx] && (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-950">
+                            <strong>تلميح:</strong> {ex.hintAr}
+                          </div>
+                        )}
+
+                        {revealedSolutions[idx] && (
+                          <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs leading-relaxed text-slate-800">
+                            <p className="font-extrabold text-emerald-900">خطوات الحل:</p>
+                            <ol className="list-inside list-decimal space-y-1">
+                              {ex.solutionSteps.map((step, sIdx) => (
+                                <li key={sIdx}>{step}</li>
+                              ))}
+                            </ol>
+                            <p className="border-t border-emerald-200 pt-2 font-bold text-emerald-950">
+                              الخلاصة: {ex.finalAnswerAr}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-
-            {/* Quick Prompt Buttons */}
-            <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/70">
-              <p className="text-xs font-medium text-slate-500 mb-2">
-                اقتراحات سريعة للدرس الحالي:
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void sendMessage(prompt)}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-emerald-600 hover:text-emerald-800 text-xs font-medium text-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Messages Feed */}
-            <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
-              {messages.length === 0 && !loading && (
-                <div className="py-8 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto">
-                    <Sparkles className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-display font-bold text-lg text-slate-900">
-                    مرحباً بك في فضاء المراجعة الذكية
-                  </h3>
-                  <p className="text-sm text-slate-600 leading-relaxed max-w-sm mx-auto">
-                    اسألني عن أي مفهوم علمي أو مصطلح فرنسي <span className="font-mono text-emerald-800">BIOF</span> أو منهجية الإجابة في الامتحان الوطني والجهوي، وسأشرحه لك خطوة بخطوة.
-                  </p>
-                </div>
-              )}
-
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}
-                >
-                  <div
-                    className={`max-w-[92%] rounded-xl px-4 py-3 text-sm leading-relaxed ${
-                      msg.role === 'user'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-50 border border-slate-200 text-slate-800'
-                    }`}
-                  >
-                    {msg.notice && (
-                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 mb-3">
-                        {msg.notice}
-                      </p>
-                    )}
-
-                    {msg.role === 'assistant' ? (
-                      <div className="space-y-2 text-sm text-slate-800 leading-relaxed">
-                        <Markdown
-                          components={{
-                            h1: ({ children }) => (
-                              <h3 className="font-display font-bold text-base text-slate-900 pt-2 first:pt-0">
-                                {children}
-                              </h3>
-                            ),
-                            h2: ({ children }) => (
-                              <h3 className="font-display font-bold text-base text-slate-900 pt-2 first:pt-0">
-                                {children}
-                              </h3>
-                            ),
-                            h3: ({ children }) => (
-                              <h4 className="font-display font-bold text-[15px] text-slate-900 pt-2 first:pt-0">
-                                {children}
-                              </h4>
-                            ),
-                            h4: ({ children }) => (
-                              <h5 className="font-display font-bold text-sm text-emerald-900 pt-1.5">
-                                {children}
-                              </h5>
-                            ),
-                            p: ({ children }) => <p className="leading-relaxed">{children}</p>,
-                            strong: ({ children }) => (
-                              <strong className="font-semibold text-emerald-900">{children}</strong>
-                            ),
-                            ul: ({ children }) => (
-                              <ul className="list-disc pr-5 space-y-1.5">{children}</ul>
-                            ),
-                            ol: ({ children }) => (
-                              <ol className="list-decimal pr-5 space-y-1.5">{children}</ol>
-                            ),
-                            li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-                          }}
-                        >
-                          {msg.content}
-                        </Markdown>
-                      </div>
-                    ) : (
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-
-              {loading && (
-                <div className="flex justify-end">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-sm text-slate-600 inline-flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
-                    <span>جاري إعداد الشرح التربوي...</span>
-                  </div>
-                </div>
-              )}
-
-              {errorState && (
-                <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-xs text-red-900 space-y-3">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-                    <span className="leading-relaxed">{errorState.message}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={() =>
-                        void sendMessage(errorState.lastPrompt, { skipAppendUser: true })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>إعادة المحاولة</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={() =>
-                        void sendMessage(errorState.lastPrompt, {
-                          useOfflineGuide: true,
-                          skipAppendUser: true,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-semibold cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>عرض الملخص الدراسي المحلي</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Input Form */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void sendMessage(input);
-              }}
-              className="p-4 border-t border-slate-200 bg-white flex items-center gap-2.5"
-            >
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                disabled={loading}
-                placeholder="اكتب سؤالك حول الدرس أو المصطلحات الفرنسية..."
-                className="flex-1 rounded-lg border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-600 focus:outline-none transition-colors"
-              />
-              <button
-                type="submit"
-                disabled={loading || !input.trim()}
-                aria-label="إرسال السؤال"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white transition-colors shrink-0 cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
           </motion.aside>
         </div>
       )}
